@@ -8,6 +8,7 @@ A Figma and FigJam plugin to browse, search, and insert [LobeHub Icons](https://
 
 - **Search providers** by name, ID, or tags.
 - **Browse icon variants** for each provider before inserting.
+- **Auto-updating catalog** — loads embedded icons immediately, restores any cached catalog from `figma.clientStorage`, and fetches the latest icon list from `@lobehub/icons` (`registry.npmmirror.com` / `unpkg.com`) in the background.
 - **One-click SVG insertion** into Figma or FigJam via `figma.createNodeFromSvg`, placed relative to your current selection (or viewport center) and scaled cleanly.
 
 ## Installation (Local Development)

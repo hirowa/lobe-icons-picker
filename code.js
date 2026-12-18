@@ -1,12 +1,37 @@
 // code.js
 
+const ICONS_CACHE_KEY = 'lobe-icons-catalog-v1';
+
 figma.showUI(__html__, {
   width: 380,
   height: 520,
 });
 
-figma.ui.onmessage = (msg) => {
+figma.ui.onmessage = async (msg) => {
   if (!msg || typeof msg !== 'object') return;
+
+  if (msg.type === 'load-icons-cache') {
+    try {
+      const cached = await figma.clientStorage.getAsync(ICONS_CACHE_KEY);
+      if (Array.isArray(cached) && cached.length > 0) {
+        figma.ui.postMessage({ type: 'cached-icons', icons: cached });
+      }
+    } catch (err) {
+      console.warn('Failed to read cached icons:', err);
+    }
+    return;
+  }
+
+  if (msg.type === 'save-icons-cache') {
+    if (Array.isArray(msg.icons) && msg.icons.length > 0) {
+      try {
+        await figma.clientStorage.setAsync(ICONS_CACHE_KEY, msg.icons);
+      } catch (err) {
+        console.warn('Failed to save cached icons:', err);
+      }
+    }
+    return;
+  }
 
   if (msg.type === 'insert-svg') {
     const svg = msg.svg;

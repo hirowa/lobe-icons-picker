@@ -6052,6 +6052,12 @@
 
       const SVG_BASE_URL =
         "https://registry.npmmirror.com/@lobehub/icons-static-svg/latest/files/icons/";
+      const PNG_BASE_URL =
+        "https://registry.npmmirror.com/@lobehub/icons-static-png/latest/files/light/";
+      const TOC_SOURCE_URLS = [
+        "https://registry.npmmirror.com/@lobehub/icons/latest/files/es/toc2.mjs",
+        "https://unpkg.com/@lobehub/icons/es/toc2.mjs",
+      ];
 
       function getSvgCandidatesForVariant(icon, variantId) {
         const slug = (icon.slug || icon.id || "").toLowerCase();
@@ -6115,20 +6121,114 @@
         renderGridScreen();
       }
 
+      function parseTocModule(source) {
+        if (typeof source !== "string") return null;
+        const start = source.indexOf("[");
+        const end = source.lastIndexOf("];");
+        if (start === -1 || end === -1 || end <= start) return null;
+        try {
+          const parsed = JSON.parse(source.slice(start, end + 1));
+          return Array.isArray(parsed) ? parsed : null;
+        } catch (err) {
+          console.error("Failed to parse remote toc module", err);
+          return null;
+        }
+      }
+
+      function mapTocEntryToIcon(entry) {
+        if (!entry || typeof entry !== "object") return null;
+        const id = String(entry.id || "").trim().toLowerCase();
+        if (!id) return null;
+        const group = entry.group ? String(entry.group) : "";
+        return {
+          id,
+          slug: String(entry.docsUrl || id).toLowerCase(),
+          name: entry.fullTitle || entry.title || entry.id,
+          color: entry.color || "#000000",
+          group,
+          desc: entry.desc || "",
+          docsUrl: entry.docsUrl || id,
+          param: entry.param || {},
+          tags: group ? [group] : [],
+          image: `${PNG_BASE_URL}${id}.png`,
+          svg: null,
+        };
+      }
+
+      function hasIconCatalogChanged(prevList, nextList) {
+        if (prevList.length !== nextList.length) return true;
+        for (let i = 0; i < prevList.length; i += 1) {
+          if (
+            prevList[i].id !== nextList[i].id ||
+            prevList[i].name !== nextList[i].name
+          ) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function applyUpdatedIcons(nextIcons) {
+        if (!Array.isArray(nextIcons) || !nextIcons.length) return;
+        if (!hasIconCatalogChanged(icons, nextIcons)) return;
+        icons = nextIcons;
+        setSearch(searchQuery);
+      }
+
+      async function refreshIconsFromSource() {
+        for (const url of TOC_SOURCE_URLS) {
+          try {
+            const res = await fetch(url, { cache: "no-store" });
+            if (!res.ok) continue;
+            const text = await res.text();
+            const rawEntries = parseTocModule(text);
+            if (!rawEntries || !rawEntries.length) continue;
+            const mapped = rawEntries.map(mapTocEntryToIcon).filter(Boolean);
+            if (!mapped.length) continue;
+            applyUpdatedIcons(mapped);
+            parent.postMessage(
+              {
+                pluginMessage: {
+                  type: "save-icons-cache",
+                  icons: mapped,
+                },
+              },
+              "*"
+            );
+            return;
+          } catch (err) {
+            console.warn("Failed to refresh icons from", url, err);
+          }
+        }
+      }
+
+      window.addEventListener("message", (event) => {
+        const msg = event && event.data && event.data.pluginMessage;
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "cached-icons" && Array.isArray(msg.icons)) {
+          applyUpdatedIcons(msg.icons);
+        }
+      });
+
       function loadIcons() {
         const el = document.getElementById("icons-json");
         if (!el) {
           setIcons([]);
-          return;
+        } else {
+          try {
+            const data = JSON.parse(el.textContent || "[]");
+            setIcons(data);
+          } catch (err) {
+            console.error("Failed to parse embedded icons", err);
+            setIcons([]);
+          }
         }
 
-        try {
-          const data = JSON.parse(el.textContent || "[]");
-          setIcons(data);
-        } catch (err) {
-          console.error("Failed to parse embedded icons", err);
-          setIcons([]);
-        }
+        parent.postMessage(
+          { pluginMessage: { type: "load-icons-cache" } },
+          "*"
+        );
+        refreshIconsFromSource();
       }
 
       function setSearch(value) {
